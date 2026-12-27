@@ -1,5 +1,8 @@
 # corsair-hs80-mint
 
+<img width="700" height="590" alt="Captura de Tela 2026-12-27 18-26-58 200" src="https://github.com/user-attachments/assets/59181ce8-e0b8-4af1-ac30-807d9dadfb0a" />
+
+
 Monitor de bateria, estado de carregamento e alertas de voz, com controle de
 audio PipeWire, para o Corsair HS80 RGB Wireless no Linux Mint Cinnamon. A
 descoberta reconhece o receiver USB (`1b1c:0a6b`) e o headset USB (`1b1c:0a6a`)
