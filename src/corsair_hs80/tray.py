@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import fcntl
 import logging
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -205,6 +207,13 @@ def run() -> None:
 
 def main() -> None:
     """Ponto de entrada da aplicacao de bandeja."""
+    lock_file = open("/tmp/corsair-hs80-tray.lock", "a")
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock_file.close()
+        sys.exit(0)
+
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
         run()

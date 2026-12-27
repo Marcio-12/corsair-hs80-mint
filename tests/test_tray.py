@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import mock_open, patch
 
 from corsair_hs80.telemetry import Telemetry
+from corsair_hs80 import tray
 from corsair_hs80.tray import _status_text
 
 
@@ -28,6 +30,19 @@ class TrayBatteryStatusTests(unittest.TestCase):
         )
         self.assertIn("62% • Carregando", _status_text(charging))
         self.assertIn("100% • Carregado", _status_text(charged))
+
+    def test_main_exits_silently_when_another_instance_holds_lock(self) -> None:
+        with (
+            patch("builtins.open", mock_open()) as open_file,
+            patch.object(tray.fcntl, "flock", side_effect=BlockingIOError),
+            patch.object(tray, "run") as run,
+        ):
+            with self.assertRaises(SystemExit) as exit_error:
+                tray.main()
+
+        self.assertEqual(exit_error.exception.code, 0)
+        open_file.assert_called_once_with("/tmp/corsair-hs80-tray.lock", "a")
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

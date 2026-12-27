@@ -28,8 +28,8 @@ Os numeros apontam para as linhas de definicao no codigo-fonte:
    `_cache_text` (142), `_audio_text` (152), `_preset_names` (164),
    `create_dashboard_window` (173), `run` (437).
 6. `voice_alert.py`: `play_voice_alert` (13), `BatteryAlertMonitor` (39).
-7. `tray.py`: `_load_gtk` (27), `_status_text` (46), `_preset_names` (58),
-   `run` (66), `main` (206).
+7. `tray.py`: `_load_gtk` (29), `_status_text` (48), `_preset_names` (60),
+   `run` (68), `main` (208).
 
 ## Requisitos
 
