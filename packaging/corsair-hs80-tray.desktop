@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Corsair HS80 Tray
+Comment=Status do Corsair HS80 RGB Wireless
+Exec=corsair-hs80-tray
+Icon=audio-headphones
+Terminal=false
+StartupNotify=false
+X-GNOME-Autostart-enabled=true

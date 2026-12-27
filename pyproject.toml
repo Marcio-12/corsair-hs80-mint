@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "corsair-hs80-mint"
+version = "0.1.0"
+description = "Bandeja de status e controle para Corsair HS80 no Linux Mint Cinnamon"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+corsair-hs80-tray = "corsair_hs80.tray:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

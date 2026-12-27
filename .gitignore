@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.eggs/
+wheels/
+pip-wheel-metadata/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Local configuration and editors
+.env
+.vscode/
+.idea/
+*.swp
+*~
+
+# Linux desktop artifacts
+.directory
+.Trash-*/
