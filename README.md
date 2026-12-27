@@ -44,6 +44,20 @@ Os numeros apontam para as linhas de definicao no codigo-fonte:
 
 ## Instalacao e uso
 
+### Instalação rápida (1 comando)
+
+No terminal, clone e instale o projeto com:
+
+```bash
+git clone https://github.com/SEU_USUARIO/corsair-hs80-mint.git && cd corsair-hs80-mint && chmod +x install.sh && ./install.sh
+```
+
+Troque `SEU_USUARIO` pelo usuario ou organizacao que hospeda o repositorio. O
+script instala as dependencias, cria `.venv`, instala o projeto e configura a
+regra udev e os atalhos do menu e autostart.
+
+### Instalação manual
+
 Instale as dependencias do sistema:
 
 ```bash
@@ -104,9 +118,9 @@ mkdir -p ~/.config/autostart
 cp packaging/corsair-hs80-tray.desktop ~/.config/autostart/
 ```
 
-Como a instalacao acima usa um ambiente virtual, edite o `Exec=` no arquivo
-copiado para apontar ao caminho absoluto de `.venv/bin/corsair-hs80-tray`
-(por exemplo, `/home/usuario/corsair-hs80-mint/.venv/bin/corsair-hs80-tray`).
+O `install.sh` grava automaticamente o caminho absoluto do executavel nos dois
+atalhos. Se fizer a instalacao manual, edite `Exec=` nos arquivos `.desktop`
+para apontar ao caminho absoluto de `.venv/bin/corsair-hs80-tray`.
 
 ## Status e seguranca
 
