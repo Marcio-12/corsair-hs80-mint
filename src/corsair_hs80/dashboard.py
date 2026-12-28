@@ -14,6 +14,7 @@ from .telemetry import (
     collect_telemetry,
     compute_battery_label,
     load_telemetry,
+    _preserve_cached_battery,
     save_telemetry,
 )
 
@@ -59,6 +60,10 @@ label {
 }
 .dashboard-battery-charged {
     color: #74d8a4;
+    font-weight: 700;
+}
+.dashboard-battery-critical {
+    color: #f08a9a;
     font-weight: 700;
 }
 .dashboard-badge {
@@ -131,6 +136,8 @@ def _battery_class(state: Telemetry) -> str:
     """Escolhe destaque visual sem colorir uma leitura desconhecida."""
     if state.battery_pct is None:
         return "dashboard-muted"
+    if state.battery_pct <= 10:
+        return "dashboard-battery-critical"
     label = compute_battery_label(state.battery_pct, state.charging)
     if "Carregado" in label:
         return "dashboard-battery-charged"
@@ -292,6 +299,7 @@ def create_dashboard_window() -> Any:
             "dashboard-muted",
             "dashboard-battery-charging",
             "dashboard-battery-charged",
+            "dashboard-battery-critical",
         ):
             battery_context.remove_class(css_class)
         battery_context.add_class(_battery_class(telemetry))
@@ -330,8 +338,13 @@ def create_dashboard_window() -> Any:
             def work() -> None:
                 try:
                     telemetry = collect_telemetry()
-                    save_telemetry(telemetry)
+                    saved = save_telemetry(telemetry)
                     cached = load_telemetry()
+                    telemetry = (
+                        cached
+                        if saved and cached is not None
+                        else _preserve_cached_battery(telemetry, cached)
+                    )
                     audio = get_audio_state()
                     GLib.idle_add(render_snapshot, telemetry, cached, audio)
                 except OSError:

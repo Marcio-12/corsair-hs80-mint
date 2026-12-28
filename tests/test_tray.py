@@ -31,6 +31,18 @@ class TrayBatteryStatusTests(unittest.TestCase):
         self.assertIn("62% • Carregando", _status_text(charging))
         self.assertIn("100% • Carregado", _status_text(charged))
 
+    def test_critical_battery_is_indicated_in_tray_status(self) -> None:
+        critical = Telemetry(
+            status="wireless",
+            updated_at="2026-12-27T00:00:00+00:00",
+            receiver="/dev/hidraw1",
+            headset=None,
+            battery_pct=10,
+            charging=False,
+            battery_state="discharging",
+        )
+        self.assertIn("10% • CRÍTICA", _status_text(critical))
+
     def test_main_exits_silently_when_another_instance_holds_lock(self) -> None:
         with (
             patch("builtins.open", mock_open()) as open_file,

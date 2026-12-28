@@ -4,7 +4,7 @@ import unittest
 from typing import Literal
 from unittest.mock import MagicMock, patch
 
-from corsair_hs80.telemetry import Telemetry
+from corsair_hs80.telemetry import BatteryState, Telemetry
 from corsair_hs80.voice_alert import BatteryAlertMonitor, play_voice_alert
 
 
@@ -16,6 +16,7 @@ def _telemetry(
     *,
     status: DeviceStatus = "wireless",
     charging: bool | None = False,
+    battery_state: BatteryState = "unknown",
 ) -> Telemetry:
     return Telemetry(
         status=status,
@@ -24,6 +25,7 @@ def _telemetry(
         headset="/dev/hidraw2" if status == "usb" else None,
         battery_pct=battery_pct,
         charging=charging,
+        battery_state=battery_state,
     )
 
 
@@ -99,7 +101,7 @@ class PlayVoiceAlertTests(unittest.TestCase):
 
 
 class BatteryAlertMonitorTests(unittest.TestCase):
-    def test_low_battery_alert_is_once_and_resets_above_fifteen(self) -> None:
+    def test_low_battery_alert_is_once_and_resets_above_ten(self) -> None:
         player = RecordingPlayer()
         monitor = BatteryAlertMonitor(player)
         low = _telemetry(10)
@@ -109,21 +111,33 @@ class BatteryAlertMonitorTests(unittest.TestCase):
         self.assertEqual(player.calls, ["Battery low"])
         self.assertTrue(monitor.low_alerted)
 
-        monitor.update(_telemetry(16))
+        monitor.update(_telemetry(11))
         self.assertFalse(monitor.low_alerted)
         monitor.update(low)
         self.assertEqual(player.calls, ["Battery low", "Battery low"])
 
-    def test_low_alert_resets_when_connected_to_cable(self) -> None:
+    def test_low_alert_rearms_on_charger_transition(self) -> None:
         player = RecordingPlayer()
         monitor = BatteryAlertMonitor(player)
         monitor.update(_telemetry(8))
         monitor.update(_telemetry(8, status="usb", charging=True))
-        self.assertFalse(monitor.low_alerted)
+        self.assertTrue(monitor.low_alerted)
         monitor.update(_telemetry(8))
-        self.assertEqual(player.calls, ["Battery low", "Battery low"])
+        self.assertEqual(
+            player.calls,
+            ["Battery low", "Battery low", "Battery low"],
+        )
 
-    def test_full_alert_is_once_and_resets_below_ninety_eight(self) -> None:
+    def test_low_alert_is_not_repeated_without_a_state_transition(self) -> None:
+        player = RecordingPlayer()
+        monitor = BatteryAlertMonitor(player)
+        critical = _telemetry(9)
+        monitor.update(critical)
+        monitor.update(critical)
+        monitor.update(critical)
+        self.assertEqual(player.calls, ["Battery low"])
+
+    def test_full_alert_is_once_and_resets_when_leaving_full_charge(self) -> None:
         player = RecordingPlayer()
         monitor = BatteryAlertMonitor(player)
         full = _telemetry(100, status="usb", charging=True)
@@ -133,10 +147,23 @@ class BatteryAlertMonitorTests(unittest.TestCase):
         self.assertEqual(player.calls, ["Battery complete"])
         self.assertTrue(monitor.full_alerted)
 
-        monitor.update(_telemetry(97, status="usb", charging=True))
+        monitor.update(_telemetry(99, status="usb", charging=True))
         self.assertFalse(monitor.full_alerted)
         monitor.update(full)
         self.assertEqual(player.calls, ["Battery complete", "Battery complete"])
+
+    def test_charged_state_triggers_full_alert_once(self) -> None:
+        player = RecordingPlayer()
+        monitor = BatteryAlertMonitor(player)
+        charged = _telemetry(
+            100,
+            status="usb",
+            charging=True,
+            battery_state="charged",
+        )
+        monitor.update(charged)
+        monitor.update(charged)
+        self.assertEqual(player.calls, ["Battery complete"])
 
     def test_full_alert_resets_when_disconnected(self) -> None:
         player = RecordingPlayer()

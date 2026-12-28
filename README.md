@@ -136,12 +136,18 @@ O detector analisa `report_descriptor` em sysfs e reconhece as colecoes vendor
 o leitor envia a consulta BRAGI de bateria de 65 bytes e aguarda ate cinco
 respostas de 65 bytes com timeout de 0,5 s por leitura. Ele aceita somente uma
 resposta com a propriedade `0x0F` e valor entre 0 e 100%; erros, timeout ou
-resposta invalida deixam `battery_pct` em `null`. A consulta usa `os.open`,
-`os.write` e `os.read` em modo nao bloqueante, com intervalo minimo de 30
-segundos. Nao ativa software mode nem envia comandos de LED. `charging` e
+resposta invalida deixam `battery_pct` em `null` ate a primeira leitura valida.
+Depois disso, o ultimo percentual valido e seu `updated_at` sao preservados ate
+uma nova leitura valida. A consulta usa `os.open`, `os.write` e `os.read` em
+modo nao bloqueante, com intervalo minimo de 30 segundos. Nao ativa software
+mode nem envia comandos de LED. `charging` e
 inferido do estado de conexao: `usb` significa carregando, `wireless` significa
 descarregando e `offline` deixa o estado desconhecido. O painel e a bandeja
-usam esse estado para formatar o rotulo da bateria e os alertas.
+usam esse estado para formatar o rotulo da bateria e os alertas. Com cabo
+conectado, 99% sustentados por cinco minutos sao promovidos a bateria completa;
+leituras inferiores ou a desconexao reiniciam essa contagem. Percentuais de 10%
+ou menos recebem destaque critico e disparam o alerta de voz uma vez por
+transicao.
 Se `wpctl` nao encontrar um sink padrao, o controle de audio retorna estado
 indisponivel sem tentar criar ou selecionar um sink.
 

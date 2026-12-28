@@ -99,6 +99,11 @@ def _parse_battery_response(data: bytes) -> int | None:
         return None
     percentage = round((data[5] | (data[6] << 8)) / 10.0)
     if not 0 <= percentage <= 100:
+        LOGGER.debug(
+            "Percentual BRAGI fora da faixa (%s) em %s",
+            percentage,
+            data[:16].hex(),
+        )
         return None
     return percentage
 
@@ -139,6 +144,11 @@ def read_battery(devices: Sequence[HIDDevice]) -> int | None:
                 percentage = _parse_battery_response(data)
                 if percentage is not None:
                     return percentage
+                LOGGER.debug(
+                    "Resposta BRAGI ignorada em %s: %s",
+                    device.node,
+                    data[:16].hex(),
+                )
         except (OSError, ValueError) as error:
             LOGGER.warning("Leitura BRAGI indisponivel em %s: %s", device.node, error)
             return None

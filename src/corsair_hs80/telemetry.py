@@ -8,7 +8,7 @@ import os
 import tempfile
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -25,10 +25,15 @@ DEFAULT_CACHE_PATH = _STATE_HOME / "corsair-hs80" / "telemetry.json"
 _VALID_STATUSES = {"wireless", "usb", "offline"}
 _VALID_BATTERY_STATES = {"discharging", "charging", "charged", "unknown"}
 _BATTERY_POLL_INTERVAL_SECONDS = 30.0
+_BATTERY_FULL_AFTER_99_SECONDS = 300.0
 _BATTERY_POLL_LOCK = threading.Lock()
+_BATTERY_99_LOCK = threading.Lock()
 _LAST_BATTERY_KEY: tuple[str, ...] | None = None
 _LAST_BATTERY_TIME = 0.0
 _LAST_BATTERY_READING: int | None = None
+_LAST_BATTERY_READ_FAILED = False
+_BATTERY_99_SINCE: float | None = None
+_BATTERY_99_PROMOTED = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,13 +66,15 @@ def _read_battery_with_throttle(
     devices: list[HIDDevice],
 ) -> int | None:
     """Limita consultas BRAGI a uma por dispositivo a cada 30 segundos."""
-    global _LAST_BATTERY_KEY, _LAST_BATTERY_TIME, _LAST_BATTERY_READING
+    global _LAST_BATTERY_KEY, _LAST_BATTERY_TIME
+    global _LAST_BATTERY_READING, _LAST_BATTERY_READ_FAILED
 
     if not devices:
         with _BATTERY_POLL_LOCK:
             _LAST_BATTERY_KEY = None
             _LAST_BATTERY_TIME = 0.0
             _LAST_BATTERY_READING = None
+            _LAST_BATTERY_READ_FAILED = False
         return None
 
     key = tuple(f"{device.kind}:{device.node}" for device in devices)
@@ -77,7 +84,7 @@ def _read_battery_with_throttle(
             key == _LAST_BATTERY_KEY
             and now - _LAST_BATTERY_TIME < _BATTERY_POLL_INTERVAL_SECONDS
         ):
-            return _LAST_BATTERY_READING
+            return None if _LAST_BATTERY_READ_FAILED else _LAST_BATTERY_READING
 
         try:
             reading = read_battery(devices)
@@ -85,9 +92,14 @@ def _read_battery_with_throttle(
             LOGGER.warning("Leitura BRAGI de bateria indisponivel: %s", error)
             reading = None
 
+        same_device = key == _LAST_BATTERY_KEY
         _LAST_BATTERY_KEY = key
         _LAST_BATTERY_TIME = time.monotonic()
-        _LAST_BATTERY_READING = reading
+        if reading is not None:
+            _LAST_BATTERY_READING = reading
+        elif not same_device:
+            _LAST_BATTERY_READING = None
+        _LAST_BATTERY_READ_FAILED = reading is None
         return reading
 
 
@@ -129,6 +141,9 @@ def collect_telemetry() -> Telemetry:
 
 def save_telemetry(state: Telemetry, path: Path = DEFAULT_CACHE_PATH) -> bool:
     """Grava cache JSON por substituicao atomica; retorna False se indisponivel."""
+    observed_battery_pct = state.battery_pct
+    state = _preserve_cached_battery(state, load_telemetry(path))
+    state = _apply_battery_99_heuristic(state, observed_battery_pct)
     temporary_path: Path | None = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -153,6 +168,65 @@ def save_telemetry(state: Telemetry, path: Path = DEFAULT_CACHE_PATH) -> bool:
             except OSError as cleanup_error:
                 LOGGER.warning("Nao foi possivel remover temporario %s: %s", temporary_path, cleanup_error)
         return False
+
+
+def _preserve_cached_battery(
+    state: Telemetry, cached: Telemetry | None
+) -> Telemetry:
+    """Mantem percentual e timestamp validos quando a leitura atual falha."""
+    if (
+        state.battery_pct is None
+        and cached is not None
+        and cached.battery_pct is not None
+    ):
+        return replace(
+            state,
+            battery_pct=cached.battery_pct,
+            updated_at=cached.updated_at,
+        )
+    return state
+
+
+def _apply_battery_99_heuristic(
+    state: Telemetry,
+    observed_battery_pct: int | None,
+    *,
+    now: float | None = None,
+) -> Telemetry:
+    """Promove 99% a carga completa apos cinco minutos continuos no USB."""
+    global _BATTERY_99_SINCE, _BATTERY_99_PROMOTED
+
+    if now is None:
+        now = time.monotonic()
+
+    with _BATTERY_99_LOCK:
+        if state.status != "usb" or state.charging is not True:
+            _BATTERY_99_SINCE = None
+            _BATTERY_99_PROMOTED = False
+            return state
+
+        if observed_battery_pct is not None and observed_battery_pct != 99:
+            _BATTERY_99_SINCE = None
+            _BATTERY_99_PROMOTED = False
+            if observed_battery_pct == 100:
+                return replace(state, battery_state="charged")
+            return state
+
+        if state.battery_pct == 100:
+            return replace(state, battery_state="charged")
+        if state.battery_pct != 99:
+            return state
+
+        if _BATTERY_99_PROMOTED:
+            return replace(state, battery_pct=100, battery_state="charged")
+        if _BATTERY_99_SINCE is None:
+            if observed_battery_pct is None:
+                return state
+            _BATTERY_99_SINCE = now
+        if now - _BATTERY_99_SINCE >= _BATTERY_FULL_AFTER_99_SECONDS:
+            _BATTERY_99_PROMOTED = True
+            return replace(state, battery_pct=100, battery_state="charged")
+        return state
 
 
 def load_telemetry(path: Path = DEFAULT_CACHE_PATH) -> Telemetry | None:

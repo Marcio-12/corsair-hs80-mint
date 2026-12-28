@@ -74,6 +74,18 @@ class DashboardPresentationTests(unittest.TestCase):
         self.assertEqual(_battery_text(charged), "Bateria: 100% • Carregado")
         self.assertEqual(_battery_class(charged), "dashboard-battery-charged")
 
+    def test_critical_battery_uses_red_dashboard_class(self) -> None:
+        critical = Telemetry(
+            status="wireless",
+            updated_at="2026-12-27T00:00:00+00:00",
+            receiver="/dev/hidraw1",
+            headset=None,
+            battery_pct=10,
+            charging=False,
+            battery_state="discharging",
+        )
+        self.assertEqual(_battery_class(critical), "dashboard-battery-critical")
+
     def test_full_label_uses_green_highlight_even_if_charge_report_says_charging(self) -> None:
         state = Telemetry(
             status="wireless",

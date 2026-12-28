@@ -44,47 +44,38 @@ class BatteryAlertMonitor:
     ) -> None:
         self.low_alerted = False
         self.full_alerted = False
+        self._last_usb_connected: bool | None = None
         self._player = player or play_voice_alert
         self._lock = threading.Lock()
 
     def update(self, telemetry: Telemetry) -> None:
-        """Atualiza as travas e reproduz alertas quando os limiares mudam."""
+        """Dispara uma vez por entrada nos estados critico e carga completa."""
         with self._lock:
             battery_pct = telemetry.battery_pct
-            low_reset = battery_pct is not None and (
-                battery_pct > 15
-                or telemetry.status == "usb"
-                or telemetry.charging is True
-            )
-            if low_reset:
-                self.low_alerted = False
-            elif (
-                battery_pct is not None
-                and battery_pct <= 10
-                and (
-                    telemetry.status == "wireless"
-                    or telemetry.charging is False
-                )
-                and not self.low_alerted
+            usb_connected = telemetry.status == "usb" or telemetry.charging is True
+            if (
+                self._last_usb_connected is not None
+                and usb_connected != self._last_usb_connected
             ):
+                self.low_alerted = False
+                self.full_alerted = False
+            self._last_usb_connected = usb_connected
+
+            if battery_pct is not None and battery_pct > 10:
+                self.low_alerted = False
+            elif battery_pct is not None and battery_pct <= 10 and not self.low_alerted:
                 self.low_alerted = True
                 self._player("Battery low")
 
-            full_reset = battery_pct is not None and (
-                battery_pct < 98
-                or telemetry.status == "wireless"
-                or telemetry.charging is False
-            )
-            if full_reset:
-                self.full_alerted = False
-            elif (
-                battery_pct is not None
-                and battery_pct >= 100
+            full = (
+                usb_connected
                 and (
-                    telemetry.status == "usb"
-                    or telemetry.charging is True
+                    telemetry.battery_state == "charged"
+                    or (battery_pct is not None and battery_pct >= 100)
                 )
-                and not self.full_alerted
-            ):
+            )
+            if not full:
+                self.full_alerted = False
+            elif not self.full_alerted:
                 self.full_alerted = True
                 self._player("Battery complete")

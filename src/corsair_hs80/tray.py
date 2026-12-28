@@ -17,6 +17,7 @@ from .telemetry import (
     collect_telemetry,
     compute_battery_label,
     load_telemetry,
+    _preserve_cached_battery,
     save_telemetry,
 )
 from .voice_alert import BatteryAlertMonitor
@@ -49,11 +50,11 @@ def _status_text(state: Telemetry | None) -> str:
     if state is None:
         return "Status do fone: aguardando leitura"
     labels = {"wireless": "Wireless (receiver)", "usb": "USB", "offline": "Offline"}
-    battery = (
-        "desconhecida"
-        if state.battery_pct is None
-        else compute_battery_label(state.battery_pct, state.charging)
-    )
+    battery = "desconhecida"
+    if state.battery_pct is not None:
+        battery = compute_battery_label(state.battery_pct, state.charging)
+        if state.battery_pct <= 10:
+            battery = f"{battery} • CRÍTICA"
     return f"Status: {labels[state.status]} | Bateria: {battery}"
 
 
@@ -135,7 +136,13 @@ def run() -> None:
             def work() -> None:
                 try:
                     state = collect_telemetry()
-                    save_telemetry(state)
+                    saved = save_telemetry(state)
+                    cached = load_telemetry()
+                    state = (
+                        cached
+                        if saved and cached is not None
+                        else _preserve_cached_battery(state, cached)
+                    )
                     battery_alerts.update(state)
                     GLib.idle_add(update_status, state)
                 except OSError:
